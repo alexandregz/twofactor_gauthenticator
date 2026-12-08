@@ -160,10 +160,19 @@ class twofactor_gauthenticator extends rcube_plugin
 
         $config_2FA = self::__get2FAconfig();
         if (!($config_2FA['activate'] ?? false)) {
+            // Allow mandatory password changes before forced 2FA enrollment.
+            $must_change_password = $rcmail->config->get('password_force_new_user')
+                && $rcmail->config->get('newuserpassword');
+
+            if ($must_change_password) {
+                return $args;
+            }
+
             if ($this->__isEnrollmentForced()) {
                 $this->__goingRoundcubeTask('settings', 'plugin.twofactor_gauthenticator');
             }
-            return;
+
+            return $args;
         }
 
         if ($this->__cookie($set = false) || !$this->__pluginAllowedByConfig()) {
@@ -239,11 +248,19 @@ class twofactor_gauthenticator extends rcube_plugin
                 $this->__exitSession();
             }
 
-        } elseif ($this->__isEnrollmentForced() && ($rcmail->task !== 'settings' || $rcmail->action !== 'plugin.twofactor_gauthenticator')) {
-            if ($rcmail->task !== 'login') {	// resolve some redirection loop with logout
-                $this->__goingRoundcubeTask('settings', 'plugin.twofactor_gauthenticator');
-            }
-        }
+       } elseif ($this->__isEnrollmentForced() && ($rcmail->task !== 'settings' || $rcmail->action !== 'plugin.twofactor_gauthenticator')) {
+          // Allow mandatory password changes before forced 2FA enrollment.
+          $must_change_password = $rcmail->config->get('password_force_new_user')
+              && $rcmail->config->get('newuserpassword');
+
+          if ($must_change_password) {
+              return $p;
+          }
+
+          if ($rcmail->task !== 'login') { // resolve some redirection loop with logout
+              $this->__goingRoundcubeTask('settings', 'plugin.twofactor_gauthenticator');
+          }
+      }
 
         return $p;
     }
