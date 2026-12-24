@@ -1,0 +1,32 @@
+/* Desktop (>=576px): the value column widened to 83.33% of the row (upstream's
+   col-sm-9 strands 8.3%). Scoped to desktop so it cannot fight the phone stack.
+   The hint re-indent is desktop-only too: at phone widths the value cells go
+   flush-left, and an indented hint would misalign with the inputs above it. */
+@media (min-width: 576px) {
+	.propform.cols-sm-2-9 tr > td + td { flex: 0 0 83.33%; width: 83.33%; max-width: 100%; }
+	.propform .form-control-plaintext .hint { padding-left: 15px; }
+}
+
+/* Elastic hides .formbuttons inside .formcontainer on small/phone layouts,
+   which would drop the save/check-code footer; keep it visible like upstream. */
+html.layout-small .formcontainer p.formbuttons,
+html.layout-phone .formcontainer p.formbuttons { display: block !important; }
+
+/* Phone widths: the form leaves table layout and rows stack label-over-value
+   (labels never wrap, values flush left); the inputs go fluid (the fixed em
+   sizes are desktop decisions and would overflow the row). */
+@media (max-width: 575px) {
+	table.propform, table.propform > tbody { display: block; }
+	.propform tr { display: flex; flex-wrap: wrap; }
+	.propform tr > td { flex: 0 0 100%; width: 100%; }
+	.propform tr.form-check > td { flex: 0 0 auto; width: auto; }
+	.propform tr.form-check > td + td { flex: 1 1 auto; }
+	.propform tr.form-check > td + td:has(> .custom-control) { flex: 0 0 auto; margin-left: auto; text-align: right; }
+	.propform td > input.form-control { width: 100% !important; }
+	/* elastic's ui.js tags the secret row's cell .datetime at runtime (two-input
+	   false positive), which would cap the input at 75%; size it beside its button */
+	.propform td.datetime > input.form-control { width: calc(100% - 110px) !important; }
+	.propform td > input[name^="2FA_recovery_codes"] { width: 10em !important; }
+	.propform tr > td + td { position: relative; padding-left: 0; padding-right: 0; }
+	.propform tr.form-check > td + td .custom-control { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: auto; }
+}

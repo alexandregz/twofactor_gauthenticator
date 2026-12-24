@@ -78,6 +78,9 @@ class twofactor_gauthenticator extends rcube_plugin
 
         $this->add_texts('localization/', true);
 
+        // settings navigation entry (proper tab in all skins, like the password plugin)
+        $this->add_hook('settings_actions', array($this, 'settings_actions'));
+
         // check code with ajax
         $this->register_action('plugin.twofactor_gauthenticator-checkcode', array($this, 'checkCode'));
 
@@ -332,6 +335,20 @@ class twofactor_gauthenticator extends rcube_plugin
         $rcmail->output->send('plugin');
     }
 
+    // settings section entry for all skins (elastic ships the .twofactorauth icon)
+    public function settings_actions($args)
+    {
+        $args['actions'][] = array(
+            'action' => 'plugin.twofactor_gauthenticator',
+            'class'  => 'twofactorauth',
+            'label'  => 'twofactor_gauthenticator',
+            'title'  => 'twofactor_gauthenticator',
+            'domain' => 'twofactor_gauthenticator',
+        );
+
+        return $args;
+    }
+
     // form config
     public function twofactor_gauthenticator_form()
     {
@@ -341,109 +358,107 @@ class twofactor_gauthenticator extends rcube_plugin
         $rcmail->output->set_env('product_name', $rcmail->config->get('product_name'));
 
         $data = self::__get2FAconfig();
+        $has_secret = !empty($data['secret']);
 
-        // Fields will be positioned inside of a table
-        $table = new html_table(array('cols' => 2));
+        // single source for the page title and the otpauth label: the boxtitle div,
+        // the elastic legend and both QR builders (the JS must never scrape or
+        // re-derive them from the DOM)
+        $title = $this->gettext('twofactor_gauthenticator') . ' - ' . $rcmail->user->data['username'];
+        $rcmail->output->set_env('twofactor_title', $title);
+        $rcmail->output->set_env('twofactor_otpauth_label', 'Roundcube:' . rawurlencode($rcmail->user->data['username']));
 
-        // Activate/deactivate
+        // One DOM for all skins, same as the password plugin: a propform table plus a
+        // footer button bar. Skins style the rows themselves (larry paints them gray,
+        // elastic's ui.js converts the rows to its native form-groups at runtime).
+        $table = new html_table(array('cols' => 2, 'class' => 'propform cols-sm-2-9'));
+        $title_cell = array('class' => 'title', 'style' => 'vertical-align: top');
+        $btn_attribs = 'type="button" class="button mainaction" style="width: auto"';
+        $code_input_style = 'width: 10em; display: inline-block';
+
+        // Activate/deactivate (elastic's ui.js renders this as a toggle on its own)
         $field_id = '2FA_activate';
-        $checkbox_activate = new html_checkbox(array('name' => $field_id, 'id' => $field_id, 'type' => 'checkbox'));
-        $table->add('title', html::label($field_id, rcube::Q($this->gettext('activate'))));
+        $checkbox_activate = new html_checkbox(array('name' => $field_id, 'id' => $field_id, 'type' => 'checkbox', 'style' => 'width: auto'));
         $checked = (isset($data['activate']) && $data['activate']) ? null : 1; // :-?
+        $table->add($title_cell, html::label($field_id, rcube::Q($this->gettext('activate'))));
         $table->add(null, $checkbox_activate->show($checked));
+        // one-line toggle on phone widths in every skin (elastic's ui.js adds
+        // this class at runtime there; larry/classic never do)
+        $table->set_row_attribs('form-check', 0);
 
 
         // secret
         $field_id = '2FA_secret';
-        $input_descsecret = new html_inputfield(array('name' => $field_id, 'id' => $field_id, 'size' => 60, 'type' => 'password', 'value' => $data['secret'] ?? '', 'autocomplete' => 'new-password'));
-        $table->add('title', html::label($field_id, rcube::Q($this->gettext('secret'))));
+        $input_descsecret = new html_inputfield(array('name' => $field_id, 'id' => $field_id, 'type' => 'password', 'class' => 'form-control', 'style' => 'width: 24em; display: inline-block', 'value' => $data['secret'] ?? '', 'autocomplete' => 'new-password'));
+        $table->add($title_cell, html::label($field_id, rcube::Q($this->gettext('secret'))));
         $html_secret = $input_descsecret->show();
-        if ($data['secret'] ?? '') {
-            $html_secret .= ' &nbsp; <input type="button" class="button mainaction" id="2FA_change_secret" value="'.$this->gettext('show_secret').'">';
+        if ($has_secret) {
+            $html_secret .= ' <input '.$btn_attribs.' id="2FA_change_secret" value="'.$this->gettext('show_secret').'">';
         } else {
-            $html_secret .= ' &nbsp; <input type="button" class="button mainaction" id="2FA_create_secret" disabled="disabled" value="'.$this->gettext('create_secret').'">';
+            $html_secret .= ' <input '.$btn_attribs.' id="2FA_create_secret" disabled="disabled" value="'.$this->gettext('create_secret').'">';
         }
         $table->add(null, $html_secret);
 
 
         // recovery codes
-        $table->add('title', $this->gettext('recovery_codes'));
-
+        $table->add($title_cell, $this->gettext('recovery_codes'));
+        $recovery_attribs = array('name' => '2FA_recovery_codes[]', 'maxlength' => 10, 'class' => 'form-control', 'style' => $code_input_style);
         $html_recovery_codes = '';
-        $i = 0;
+        $recovery_input = new html_passwordfield($recovery_attribs);
         for ($i = 0; $i < $this->_number_recovery_codes; $i++) {
             $value = isset($data['recovery_codes'][$i]) ? $data['recovery_codes'][$i] : '';
-            $html_recovery_codes .= ' <input type="password" name="2FA_recovery_codes[]" value="'.$value.'" maxlength="10"> &nbsp; ';
+            $html_recovery_codes .= ' ' . $recovery_input->show($value) . ' ';
         }
-        if ($data['secret'] ?? '') {
-            $html_recovery_codes .= '<input type="button" class="button mainaction" id="2FA_show_recovery_codes" value="'.$this->gettext('show_recovery_codes').'">';
-        } else {
-            $html_recovery_codes .= '<input type="button" class="button mainaction" id="2FA_show_recovery_codes" disabled="disabled" value="'.$this->gettext('show_recovery_codes').'">';
-        }
+        $html_recovery_codes .= '<input '.$btn_attribs.' id="2FA_show_recovery_codes"'.($has_secret ? '' : ' disabled="disabled"').' value="'.$this->gettext('show_recovery_codes').'">';
         $table->add(null, $html_recovery_codes);
 
 
-        // qr-code
-        if ($data['secret'] ?? '') {
-            $table->add('title', $this->gettext('qr_code'));
-            $table->add(null, '<input type="button" class="button mainaction" id="2FA_change_qr_code" value="'.$this->gettext('show_qr_code').'"> 
-        						<div id="2FA_qr_code" style="display: none; margin-top: 10px;"></div>');
-
-            // new JS qr-code, without call to Google
-            $this->include_script('2FA_qr_code.js');
+        // qr-code row when a secret exists; otherwise a hint-only row (still last,
+        // the JS inserts the QR row before it)
+        $html_hint = html::div(array('class' => 'hint', 'style' => 'margin-top: 10px'), $this->gettext('msg_infor'));
+        if ($has_secret) {
+            $table->add($title_cell, $this->gettext('qr_code'));
+            $table->add(null, '<input '.$btn_attribs.' id="2FA_change_qr_code" value="'.$this->gettext('show_qr_code').'">
+        						<div id="2FA_qr_code" style="display: none; margin-top: 10px;"></div>'
+                            . $html_hint);
+        } else {
+            $table->add($title_cell, '');
+            $table->add(null, $html_hint);
         }
 
-        // infor
-        $table->add(null, '<td><br>'.$this->gettext('msg_infor').'</td>');
+        // setup-all-fields + check-code + manual live in the footer, below the save button
+        $html_setup_all_fields = $has_secret ? '' : ' <input '.$btn_attribs.' id="2FA_setup_fields" value="'.$this->gettext('setup_all_fields').'">';
 
-        // button to setup all fields if doesn't exists secret
-        $html_setup_all_fields = '';
-        if (empty($data['secret'])) {
-            $html_setup_all_fields = '<input type="button" class="button mainaction" id="2FA_setup_fields" value="'.$this->gettext('setup_all_fields').'">';
-        }
+        $this->include_stylesheet('twofactor_gauthenticator.css');
 
-        $html_check_code = '<br /><br /><input type="button" class="button mainaction" id="2FA_check_code" value="'.$this->gettext('check_code').'"> &nbsp;&nbsp; <input type="text" id="2FA_code_to_check" maxlength="10">';
-
-        $html_help_code = '<br /><br /> &#9432; '.$this->gettext('msg_help');
-
-        // Build the table with the divs around it
-        $out = html::div(
-            array('class' => 'settingsbox'),
-            html::tag('h3', array('id' => 'prefs-title', 'class' => ''), $this->gettext('twofactor_gauthenticator') . ' - ' . $rcmail->user->data['username']) .
-            html::div(
-                array('class' => 'boxcontent'),
-                $table->show() .
+        $out = html::div('boxtitle', rcube::Q($title))
+            . html::div(
+                array('class' => 'box formcontainer scroller'),
+                html::div(
+                    array('class' => 'boxcontent formcontent'),
+                    $rcmail->output->form_tag(array(
+                        'id' => 'twofactor_gauthenticator-form',
+                        'name' => 'twofactor_gauthenticator-form',
+                        'method' => 'post',
+                        'action' => './?_task=settings&_action=plugin.twofactor_gauthenticator-save',
+                    ), $table->show())
+                ) .
                 html::p(
-                    null,
+                    array('class' => 'formbuttons footerleft'),
                     $rcmail->output->button(array(
                         'command' => 'plugin.twofactor_gauthenticator-save',
                         'type' => 'input',
-                        'class' => 'button mainaction',
+                        'class' => 'button mainaction submit',
                         'label' => 'save'
                     ))
-
-                    // button show/hide secret
-                    //.'<input type="button" class="button mainaction" id="2FA_change_secret" value="'.$this->gettext('show_secret').'">'
-
-                    // button to setup all fields
-                    .$html_setup_all_fields
-                    .$html_check_code
-                    .$html_help_code
+                    . $html_setup_all_fields
+                    . '<br /><br /> <input '.$btn_attribs.' id="2FA_check_code" value="'.$this->gettext('check_code').'"> '
+                    . (new html_inputfield(array('id' => '2FA_code_to_check', 'maxlength' => 10, 'class' => 'form-control', 'style' => $code_input_style)))->show()
+                    . '<br /><br /> &#9432; ' . $this->gettext('msg_help')
                 )
-            )
-        );
+            );
 
         // Construct the form
         $rcmail->output->add_gui_object('twofactor_gauthenticatorform', 'twofactor_gauthenticator-form');
-
-        $out = $rcmail->output->form_tag(array(
-            'id' => 'twofactor_gauthenticator-form',
-            'name' => 'twofactor_gauthenticator-form',
-            'method' => 'post',
-            'action' => './?_task=settings&_action=plugin.twofactor_gauthenticator-save',
-        ), $out);
-
-        $out = "<div class='formcontainer'><div class='formcontent'>".$out."</div></div>";
 
         return $out;
     }
