@@ -66,6 +66,9 @@ class twofactor_gauthenticator extends rcube_plugin
         $this->add_hook('login_after', array($this, 'login_after'));
         $this->add_hook('send_page', array($this, 'check_2FAlogin'));
         $this->add_hook('render_page', array($this, 'popup_msg_enrollment'));
+        // EMENDA 5: single choke point for every authorized request (fires before any
+        // action is dispatched, including JSON/AJAX/file actions that never render a page)
+        $this->add_hook('ready', array($this, 'guard_partial_auth'));
 
         $this->load_config();
 
@@ -246,6 +249,64 @@ class twofactor_gauthenticator extends rcube_plugin
         }
 
         return $p;
+    }
+
+    // EMENDA 5: block every request from a partially authenticated session (password
+    // OK, 2FA pending) that does not belong to the allow-list. Roundcube fires the
+    // 'ready' hook in rcmail::action_handler() for every authorized request, right
+    // before the action is dispatched - including JSON/AJAX/file actions that never
+    // reach the 'send_page' hook used by check_2FAlogin().
+    //
+    // Allow-list: entry screen (2FA prompt), logout, the code submission
+    // (_code_2FA POST; the form posts to _task=mail) and the self-test endpoint.
+    // Anything else tears the session down through the same V-2 teardown path.
+    public function guard_partial_auth($args)
+    {
+        $rcmail = rcmail::get_instance();
+
+        if (!$rcmail->user->ID) {
+            return $args;
+        }
+
+        $config_2FA = self::__get2FAconfig();
+        if (!($config_2FA['activate'] ?? false)) {
+            return $args;
+        }
+
+        // 2FA completed (or legitimately skipped: remember-me cookie / whitelist)
+        if ($this->__is2FAFresh()) {
+            return $args;
+        }
+
+        $task   = $rcmail->task;
+        $action = $rcmail->action;
+        $code   = rcube_utils::get_input_value('_code_2FA', rcube_utils::INPUT_POST);
+
+        // Allow-list: entry screen, logout, code submission, self-test endpoint
+        if ($task === 'login' || $task === 'logout' || $action === 'logout') {
+            return $args;
+        }
+        if ($code) {
+            return $args;
+        }
+        if ($action === 'plugin.twofactor_gauthenticator-checkcode') {
+            return $args;
+        }
+
+        // Whitelisted IPs keep their 2FA bypass
+        if ($rcmail->config->get('whitelist')) {
+            $realip = $this->__getClientIP();
+            foreach ($rcmail->config->get('whitelist') as $ip_to_check) {
+                if (CIDR::match($realip, $ip_to_check)) {
+                    return $args;
+                }
+            }
+        }
+
+        // Anything else: full teardown (same V-2 path)
+        $this->__exitSession();
+
+        return $args;
     }
 
     // ripped from new_user_dialog plugin

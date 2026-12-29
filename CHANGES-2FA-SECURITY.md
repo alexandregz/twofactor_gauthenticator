@@ -261,6 +261,47 @@ erro.
 
 ---
 
+## V-5 — Gate por petición para sesións parciais (`ready` hook)
+
+### Problema
+O plugin só comprobaba o estado de frescura 2FA no hook `send_page` (`check_2FAlogin()`), que
+se executa **cando se renderiza unha páxina**. Peticións que responden JSON/AJAX, descargas de
+ficheiros, `keep-alive`, etc. nunca pasan por el, así que unha sesión á que só lle falta o
+código 2FA (contrasinal xa correcta) podía obter datos de Roundcube por esas vías (reportado
+por Marc Iborra Mòdol).
+
+### Solución
+Novo hook `ready` (Roundcube execútao en `rcmail::action_handler()`, xusto antes de despachar
+calquera acción autorizada — tamén para accións que non renderizan páxina), rexistrado en
+`init()`:
+
+```php
+$this->add_hook('ready', array($this, 'guard_partial_auth'));
+```
+
+`guard_partial_auth()`: se o usuario ten a 2FA activa e aínda non a completou
+(`!__is2FAFresh()`), só deixa pasar:
+
+- a pantalla de entrada (`_task=login`),
+- a saída (`_task=logout` / `action=logout`),
+- o envío do código (`_code_2FA` por POST — o formulario publica en `_task=mail`),
+- o endpoint de self-test (`plugin.twofactor_gauthenticator-checkcode`),
+- as IPs do whitelist (conservan o seu bypass).
+
+Calquera outra petición → `__exitSession()` (teardown V-2 completo).
+
+### Orde de plugins (importante)
+Roundcube executa os handlers do hook `ready` **en orde de rexistro** (a orde de
+`$config['plugins']`). Para garantir que ningunha outra petición de plugin se serve antes do
+gate, poña `twofactor_gauthenticator` **primeiro**:
+
+```php
+$config['plugins'] = [
+        'twofactor_gauthenticator',
+        // Other plugins...
+];
+```
+
 ## Configuración nova (`config.inc.php.dist`)
 
 ```php
@@ -288,7 +329,7 @@ se aínda existe no teu `config.inc.php`, o código ignóraa.
 |---|---|
 | `twofactor_gauthenticator.php` | +14 métodos privados novos, rewiring de auth/teardown (V-1..V-4) |
 | `config.inc.php.dist` | 3 opcións novas; `twofactor_max_attempts` eliminada |
-| `README.md` | táboa de variables + sección de seguridade (V-1..V-4 + nota de proxy) |
+| `README.md` | táboa de variables + sección de seguridade (V-1..V-5) + nota de proxy + nota de orde de plugins |
 | `openspec/` (gitignored) | artefactos SDD do change `harden-2fa-authentication` (proposal/specs/design/tasks) |
 
 Non se tocou: `twofactor_gauthenticator.js`, `PHPGangsta/`, `CIDR.php`, `localization/`
@@ -309,3 +350,6 @@ Aclaracións do diagnóstico que levaron ás emendas:
 - O bloqueo funcionaba pero era imperceptible: emenda 3 → `usleep` físico por nivel.
 - Un curl podía usar o self-test sen `secret` como oráculo de verificación contra o secret
   real: emenda 4 → secret explícito obrigatorio e sen veredicto mentres bloqueado.
+- Unha sesión parcial podía obter datos por accións que non renderizan páxina (JSON/AJAX,
+  ficheiros): emenda 5 → gate `ready` (`guard_partial_auth()`) + recomendar
+  `twofactor_gauthenticator` primeiro en `$config['plugins']`.
