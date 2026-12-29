@@ -14,7 +14,7 @@ corresponden ao estado actual de `twofactor_gauthenticator.php`.
 | V-2 | A sesión non se destrúe ao fallar a 2FA | **Resolto** (teardown server-side completo) |
 | V-3 | Bypass de 2FA por cabeceiras suplantadas | **Resolto** (whitelist con `REMOTE_ADDR` + opt-in de proxy) |
 | V-4 | Defecto de precedencia de operadores | **Resolto** (helper único `__is2FAFresh()`) |
-| V-5 | Sesións parciais poden obter datos por peticións que non renderizan páxina | **Resolto** (gate `ready` + orde de plugins) |
+| V-5 | Sesións parciais poden obter datos por peticións que non renderizan páxina | **Resolto** (gate `startup` + orde de plugins) |
 
 ---
 
@@ -262,7 +262,7 @@ erro.
 
 ---
 
-## V-5 — Gate por petición para sesións parciais (`ready` hook)
+## V-5 — Gate por petición para sesións parciais (`startup` hook)
 
 ### Problema
 O plugin só comprobaba o estado de frescura 2FA no hook `send_page` (`check_2FAlogin()`), que
@@ -272,12 +272,12 @@ código 2FA (contrasinal xa correcta) podía obter datos de Roundcube por esas v
 por Marc Iborra Mòdol).
 
 ### Solución
-Novo hook `ready` (Roundcube execútao en `rcmail::action_handler()`, xusto antes de despachar
-calquera acción autorizada — tamén para accións que non renderizan páxina), rexistrado en
-`init()`:
+Novo hook `startup` (Roundcube execútao en `index.php`, antes de despachar calquera acción e
+antes dos plugins que traballan en `startup` — tamén para accións que non renderizan páxina),
+rexistrado en `init()`:
 
 ```php
-$this->add_hook('ready', array($this, 'guard_partial_auth'));
+$this->add_hook('startup', array($this, 'guard_partial_auth'));
 ```
 
 `guard_partial_auth()`: se o usuario ten a 2FA activa e aínda non a completou
@@ -285,14 +285,16 @@ $this->add_hook('ready', array($this, 'guard_partial_auth'));
 
 - a pantalla de entrada (`_task=login`),
 - a saída (`_task=logout` / `action=logout`),
-- o envío do código (`_code_2FA` por POST — o formulario publica en `_task=mail`),
+- o envío do código na petición EXACTA do formulario: `_code_2FA` por POST con `_task=mail`,
+  `_action` baleiro e sen `_remote`/`_framed` (un `_code_2FA` inventado en calquera outra acción
+  NON pasa: esas accións nunca chegan a `check_2FAlogin()` e o código non se verificaría),
 - o endpoint de self-test (`plugin.twofactor_gauthenticator-checkcode`),
 - as IPs do whitelist (conservan o seu bypass).
 
 Calquera outra petición → `__exitSession()` (teardown V-2 completo).
 
 ### Orde de plugins (importante)
-Roundcube executa os handlers do hook `ready` **en orde de rexistro** (a orde de
+Roundcube executa os handlers do hook `startup` **en orde de rexistro** (a orde de
 `$config['plugins']`). Para garantir que ningunha outra petición de plugin se serve antes do
 gate, poña `twofactor_gauthenticator` **primeiro**:
 
@@ -352,5 +354,8 @@ Aclaracións do diagnóstico que levaron ás emendas:
 - Un curl podía usar o self-test sen `secret` como oráculo de verificación contra o secret
   real: emenda 4 → secret explícito obrigatorio e sen veredicto mentres bloqueado.
 - Unha sesión parcial podía obter datos por accións que non renderizan páxina (JSON/AJAX,
-  ficheiros): emenda 5 → gate `ready` (`guard_partial_auth()`) + recomendar
+  ficheiros): emenda 5 → gate `startup` (`guard_partial_auth()`) + recomendar
   `twofactor_gauthenticator` primeiro en `$config['plugins']`.
+- Un `_code_2FA` inventado en calquera acción abría o gate (esas accións non pasan por
+  `send_page`): emenda 6 → o código só se acepta na petición exacta do formulario
+  (`_task=mail`, `_action` baleiro, sen `_remote`/`_framed`).

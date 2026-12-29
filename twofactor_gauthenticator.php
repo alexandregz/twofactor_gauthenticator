@@ -66,9 +66,9 @@ class twofactor_gauthenticator extends rcube_plugin
         $this->add_hook('login_after', array($this, 'login_after'));
         $this->add_hook('send_page', array($this, 'check_2FAlogin'));
         $this->add_hook('render_page', array($this, 'popup_msg_enrollment'));
-        // EMENDA 5: single choke point for every authorized request (fires before any
+        // EMENDA 5: single choke point for every request (fires in index.php before any
         // action is dispatched, including JSON/AJAX/file actions that never render a page)
-        $this->add_hook('ready', array($this, 'guard_partial_auth'));
+        $this->add_hook('startup', array($this, 'guard_partial_auth'));
 
         $this->load_config();
 
@@ -253,13 +253,13 @@ class twofactor_gauthenticator extends rcube_plugin
 
     // EMENDA 5: block every request from a partially authenticated session (password
     // OK, 2FA pending) that does not belong to the allow-list. Roundcube fires the
-    // 'ready' hook in rcmail::action_handler() for every authorized request, right
-    // before the action is dispatched - including JSON/AJAX/file actions that never
-    // reach the 'send_page' hook used by check_2FAlogin().
+    // 'startup' hook in index.php for every request - before any action is dispatched,
+    // including JSON/AJAX/file actions that never reach the 'send_page' hook used by
+    // check_2FAlogin(), and before plugins that do their work on 'startup'.
     //
-    // Allow-list: entry screen (2FA prompt), logout, the code submission
-    // (_code_2FA POST; the form posts to _task=mail) and the self-test endpoint.
-    // Anything else tears the session down through the same V-2 teardown path.
+    // Allow-list: entry screen (2FA prompt), logout, the exact code-submission POST
+    // made by the login form (_code_2FA, _task=mail, empty _action) and the self-test
+    // endpoint. Anything else tears the session down through the same V-2 teardown.
     public function guard_partial_auth($args)
     {
         $rcmail = rcmail::get_instance();
@@ -286,7 +286,12 @@ class twofactor_gauthenticator extends rcube_plugin
         if ($task === 'login' || $task === 'logout' || $action === 'logout') {
             return $args;
         }
-        if ($code) {
+        // The 2FA code is accepted only in the exact request the login form makes:
+        // POST to _task=mail with an empty _action (non-AJAX, non-framed). Any other
+        // action carrying a _code_2FA must not bypass the gate: those actions never
+        // reach check_2FAlogin() (send_page hook) and the code would never be verified.
+        if ($code && $task === 'mail' && (string) $action === ''
+            && empty($_REQUEST['_remote']) && empty($_REQUEST['_framed'])) {
             return $args;
         }
         if ($action === 'plugin.twofactor_gauthenticator-checkcode') {

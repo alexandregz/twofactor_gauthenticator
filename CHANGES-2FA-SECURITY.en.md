@@ -14,7 +14,7 @@ Status overview:
 | V-2 | Session not destroyed on failed 2FA | **Fixed** (full server-side teardown) |
 | V-3 | 2FA bypass via spoofed headers | **Fixed** (whitelist uses `REMOTE_ADDR` + proxy opt-in) |
 | V-4 | Operator precedence defect | **Fixed** (single `__is2FAFresh()` helper) |
-| V-5 | Partial sessions could obtain data through actions that never render a page | **Fixed** (`ready` gate + plugin order) |
+| V-5 | Partial sessions could obtain data through actions that never render a page | **Fixed** (`startup` gate + plugin order) |
 
 ---
 
@@ -260,7 +260,7 @@ their `return $p` **before** the freshness branch, so they are never evicted by 
 
 ---
 
-## V-5 — Per-request gate for partial sessions (`ready` hook)
+## V-5 — Per-request gate for partial sessions (`startup` hook)
 
 ### Problem
 The plugin only checked the 2FA freshness state in the `send_page` hook (`check_2FAlogin()`),
@@ -270,11 +270,12 @@ which runs **when a page is rendered**. Requests that reply JSON/AJAX, file down
 Mòdol).
 
 ### Solution
-New `ready` hook (Roundcube fires it in `rcmail::action_handler()`, right before dispatching
-any authorized action — including actions that do not render a page), registered in `init()`:
+New `startup` hook (Roundcube fires it in `index.php`, before dispatching any action and
+before plugins that work on `startup` — including actions that do not render a page),
+registered in `init()`:
 
 ```php
-$this->add_hook('ready', array($this, 'guard_partial_auth'));
+$this->add_hook('startup', array($this, 'guard_partial_auth'));
 ```
 
 `guard_partial_auth()`: if the user has 2FA activated and has not completed it yet
@@ -282,14 +283,17 @@ $this->add_hook('ready', array($this, 'guard_partial_auth'));
 
 - the entry screen (`_task=login`),
 - logout (`_task=logout` / `action=logout`),
-- the code submission (`_code_2FA` POST — the form posts to `_task=mail`),
+- the code submission in the EXACT request the form makes: `_code_2FA` POST with
+  `_task=mail`, empty `_action` and no `_remote`/`_framed` (a crafted `_code_2FA` on any other
+  action does NOT pass: those actions never reach `check_2FAlogin()` and the code would never
+  be verified),
 - the self-test endpoint (`plugin.twofactor_gauthenticator-checkcode`),
 - whitelisted IPs (keep their bypass).
 
 Any other request → `__exitSession()` (full V-2 teardown).
 
 ### Plugin order (important)
-Roundcube runs `ready` hook handlers **in registration order** (the order of
+Roundcube runs `startup` hook handlers **in registration order** (the order of
 `$config['plugins']`). To guarantee nothing is served by any other plugin before the gate,
 list `twofactor_gauthenticator` **first**:
 
@@ -350,5 +354,8 @@ Diagnostic findings that drove the emendas:
   against the real secret: emenda 4 → explicit secret required and no verdict while
   blocked.
 - A partial session could obtain data through actions that do not render a page (JSON/AJAX,
-  files): emenda 5 → `ready` gate (`guard_partial_auth()`) + recommend listing
+  files): emenda 5 → `startup` gate (`guard_partial_auth()`) + recommend listing
   `twofactor_gauthenticator` first in `$config['plugins']`.
+- A crafted `_code_2FA` on any action opened the gate (those actions never reach
+  `send_page`): emenda 6 → the code is only accepted in the exact form request (`_task=mail`,
+  empty `_action`, no `_remote`/`_framed`).

@@ -77,13 +77,13 @@ Activate the plugin by editing the `HOME_RC/config/config.inc.php` file:
 
 ```php
 $config['plugins'] = [
-        'twofactor_gauthenticator',   // first: its 'ready' hook gates partial-auth requests
+        'twofactor_gauthenticator',   // first: its 'startup' hook gates partial-auth requests
         // Other plugins...
 ];
 ```
 
 _NOTE:_ **List `twofactor_gauthenticator` first in `$config['plugins']`.** The plugin enforces
-the 2FA gate with a `ready` hook (`guard_partial_auth()`), and Roundcube runs `ready` hook
+the 2FA gate with a `startup` hook (`guard_partial_auth()`), and Roundcube runs `startup` hook
 handlers in plugin registration order. Listing it first guarantees that a session which has
 only completed the password step (2FA pending) cannot receive data from any other plugin
 before the 2FA code is verified.
@@ -263,7 +263,7 @@ Hardening measures added for the recommended remediation of the findings below (
 - **V-3 · IP-whitelist trust.** The whitelist decision now resolves the client IP via a single `__getClientIP()` helper that defaults to `REMOTE_ADDR` (the real TCP peer). `HTTP_CLIENT_IP` is removed entirely and `X-Forwarded-For` is ignored unless a new `twofactor_trusted_proxies` option (default empty) explicitly lists the connecting peer; then the forwarded chain is parsed right-to-left to the first non-trusted hop, defeating prepending of a whitelisted value.
   **Migration note:** deployments that whitelist clients behind a reverse proxy MUST set `twofactor_trusted_proxies` to include that proxy, otherwise their whitelist stops matching (the secure-by-default tradeoff).
 - **V-4 · Freshness precedence fix.** The dead `elseif` in `check_2FAlogin()` (operator-precedence bug) is re-enabled and parses to the intended semantics, and the invariant "2FA complete only when `twofactor_gauthenticator_2FA_login` is set and `>=` `twofactor_gauthenticator_login`" is centralized in a single `__is2FAFresh()` helper reused by `init()`, `check_2FAlogin()`, and `twofactor_gauthenticator_save()`. Whitelisted and remember-me/cookie users who legitimately skip the 2FA marker are not falsely evicted (the whitelist and cookie early-return paths precede the freshness check).
-- **V-5 · Per-request partial-auth gate (`ready` hook).** Every authorized request from a session that has only completed the password step now passes through `guard_partial_auth()` (Roundcube `ready` hook, fired in `rcmail::action_handler()` before any action is dispatched). Only the entry screen (`_task=login`), logout, the 2FA code submission (`_code_2FA` POST — the form posts to `_task=mail`), the self-test endpoint and whitelisted IPs are allowed; any other request — including JSON/AJAX/file actions that never render a page and therefore never reached `send_page`/`check_2FAlogin()` — tears the session down via the same V-2 teardown. List `twofactor_gauthenticator` **first** in `$config['plugins']` so its `ready` handler runs before other plugins.
+- **V-5 · Per-request partial-auth gate (`startup` hook).** Every request from a session that has only completed the password step now passes through `guard_partial_auth()` (Roundcube `startup` hook, fired in `index.php` before any action is dispatched and before plugins that work on `startup`). Only the entry screen (`_task=login`), logout, the exact 2FA code submission the login form makes (`_code_2FA` POST with `_task=mail`, empty `_action`, non-AJAX/non-framed — so a crafted `_code_2FA` on any other action can NOT bypass the gate), the self-test endpoint and whitelisted IPs are allowed; any other request — including JSON/AJAX/file actions that never render a page and therefore never reached `send_page`/`check_2FAlogin()` — tears the session down via the same V-2 teardown. List `twofactor_gauthenticator` **first** in `$config['plugins']` so its `startup` handler runs before other plugins.
 
 ### 2022-04-02
 
