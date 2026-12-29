@@ -2,7 +2,7 @@
 
 **Date:** 2026-09-07 · **SDD change:** `harden-2fa-authentication` · **Base:** Roundcube 1.6.9 · plugin v2.0.0
 
-Change log for the fixes applied to the four security findings V-1, V-2, V-3 and V-4 in
+Change log for the fixes applied to the security findings V-1, V-2, V-3, V-4 and V-5 in
 the 2FA verification flow. Every code fragment quoted reflects the current state of
 `twofactor_gauthenticator.php`.
 
@@ -14,6 +14,7 @@ Status overview:
 | V-2 | Session not destroyed on failed 2FA | **Fixed** (full server-side teardown) |
 | V-3 | 2FA bypass via spoofed headers | **Fixed** (whitelist uses `REMOTE_ADDR` + proxy opt-in) |
 | V-4 | Operator precedence defect | **Fixed** (single `__is2FAFresh()` helper) |
+| V-5 | Partial sessions could obtain data through actions that never render a page | **Fixed** (`ready` gate + plugin order) |
 
 ---
 

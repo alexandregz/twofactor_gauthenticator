@@ -2,8 +2,8 @@
 
 **Data:** 2026-09-07 · **Change SDD:** `harden-2fa-authentication` · **Base:** Roundcube 1.6.9 · plugin v2.0.0
 
-Documento de rexistro dos cambios aplicados para corrixir os catro achados de seguridade
-V-1, V-2, V-3 e V-4 no fluxo de verificación 2FA. Tódolos fragmentos de código citados
+Documento de rexistro dos cambios aplicados para corrixir os achados de seguridade
+V-1, V-2, V-3, V-4 e V-5 no fluxo de verificación 2FA. Tódolos fragmentos de código citados
 corresponden ao estado actual de `twofactor_gauthenticator.php`.
 
 Índice de estado:
@@ -14,6 +14,7 @@ corresponden ao estado actual de `twofactor_gauthenticator.php`.
 | V-2 | A sesión non se destrúe ao fallar a 2FA | **Resolto** (teardown server-side completo) |
 | V-3 | Bypass de 2FA por cabeceiras suplantadas | **Resolto** (whitelist con `REMOTE_ADDR` + opt-in de proxy) |
 | V-4 | Defecto de precedencia de operadores | **Resolto** (helper único `__is2FAFresh()`) |
+| V-5 | Sesións parciais poden obter datos por peticións que non renderizan páxina | **Resolto** (gate `ready` + orde de plugins) |
 
 ---
 
