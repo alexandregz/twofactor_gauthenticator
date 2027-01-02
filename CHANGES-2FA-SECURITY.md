@@ -305,6 +305,21 @@ $config['plugins'] = [
 ];
 ```
 
+## Prefixo `twofactor_` nas variables de configuración
+
+Tódalas variables de configuración do plugin levan agora o prefixo `twofactor_` (Roundcube
+fusiona a configuración de tódolos plugins na global; sen prefixo, un nome como `whitelist` ou
+`enable_fail_logs` pode collidir coa configuración doutro plugin — issue de GitHub).
+
+Renomeadas: `whitelist` → `twofactor_whitelist`, `users_allowed_2FA` → `twofactor_users_allowed_2FA`,
+`enable_fail_logs` → `twofactor_enable_fail_logs`, `force_enrollment_users` →
+`twofactor_force_enrollment_users`, `force_enrollment_users_list` →
+`twofactor_force_enrollment_users_list`, `allow_save_device_30days` →
+`twofactor_allow_save_device_30days`. As demais xa tiñan o prefixo.
+Tamén se renomeou o env JS `allow_save_device_30days` → `twofactor_allow_save_device_30days`
+(`set_env` no PHP + `rcmail.env` en `twofactor_gauthenticator_form.js`).
+**Migración:** renomea esas claves no teu `config.inc.php` (ver nota no README).
+
 ## Configuración nova (`config.inc.php.dist`)
 
 ```php

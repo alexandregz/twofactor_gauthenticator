@@ -26,7 +26,7 @@ if (window.rcmail) {
     text += '</tr>';
 
     // remember option
-    if(rcmail.env.allow_save_device_30days){
+    if(rcmail.env.twofactor_allow_save_device_30days){
 		text += '<tr>';
 		text += '<td class="title" colspan="2"><input type="checkbox" id="remember_2FA" name="_remember_2FA" value="yes"/><label for="remember_2FA">'+rcmail.gettext('dont_ask_me_30days', 'twofactor_gauthenticator')+'</label></td>';
 		text += '</tr>';

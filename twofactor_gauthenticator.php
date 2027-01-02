@@ -93,7 +93,7 @@ class twofactor_gauthenticator extends rcube_plugin
         // settings we will export to the form javascript
         //$this_output = $this->api->output;
         //if ($this_output) {
-        //	$this->api->output->set_env('allow_save_device_30days',$rcmail->config->get('allow_save_device_30days',true));
+        //	$this->api->output->set_env('twofactor_allow_save_device_30days',$rcmail->config->get('twofactor_allow_save_device_30days',true));
         //	$this->api->output->set_env('twofactor_formfield_as_password',$rcmail->config->get('twofactor_formfield_as_password',false));
         //}
     }
@@ -108,7 +108,7 @@ class twofactor_gauthenticator extends rcube_plugin
         // users allowed to use plugin (not showed for others!).
         //	-- From config.inc.php file.
         //  -- You can use regexp: admin.*@domain.com
-        $users = $rcmail->config->get('users_allowed_2FA');
+        $users = $rcmail->config->get('twofactor_users_allowed_2FA');
         if (is_array($users)) {		// exists "users" from config.inc.php
             foreach ($users as $u) {
                 if (isset($rcmail->user->data['username'])) {
@@ -128,17 +128,17 @@ class twofactor_gauthenticator extends rcube_plugin
         return true;
     }
 
-    // 2FA enrollment is forced if 'force_enrollment_users' is true (all users), or, only when that is not
-    // set, if the current user is listed in 'force_enrollment_users_list' (exact match, case-insensitive).
+    // 2FA enrollment is forced if 'twofactor_force_enrollment_users' is true (all users), or, only when that is not
+    // set, if the current user is listed in 'twofactor_force_enrollment_users_list' (exact match, case-insensitive).
     private function __isEnrollmentForced()
     {
         $rcmail = rcmail::get_instance();
 
-        if ($rcmail->config->get('force_enrollment_users')) {
+        if ($rcmail->config->get('twofactor_force_enrollment_users')) {
             return true;
         }
 
-        $list = $rcmail->config->get('force_enrollment_users_list');
+        $list = $rcmail->config->get('twofactor_force_enrollment_users_list');
         $username = $rcmail->user->data['username'] ?? '';
         if (!is_array($list) || $username === '') {
             return false;
@@ -177,7 +177,7 @@ class twofactor_gauthenticator extends rcube_plugin
 
         $rcmail->output->set_pagetitle($this->gettext('twofactor_gauthenticator'));
 
-        $rcmail->output->set_env('allow_save_device_30days', $rcmail->config->get('allow_save_device_30days', true));
+        $rcmail->output->set_env('twofactor_allow_save_device_30days', $rcmail->config->get('twofactor_allow_save_device_30days', true));
         $rcmail->output->set_env('twofactor_formfield_as_password', $rcmail->config->get('twofactor_formfield_as_password', false));
 
         $this->add_texts('localization', true);
@@ -194,9 +194,9 @@ class twofactor_gauthenticator extends rcube_plugin
 
         if ($config_2FA['activate'] ?? false) {
             // with IP allowed, we don't need to check anything
-            if ($rcmail->config->get('whitelist')) {
+            if ($rcmail->config->get('twofactor_whitelist')) {
                 $realip = $this->__getClientIP();
-                foreach ($rcmail->config->get('whitelist') as $ip_to_check) {
+                foreach ($rcmail->config->get('twofactor_whitelist') as $ip_to_check) {
                     if (CIDR::match($realip, $ip_to_check)) {
                         if (isset($_SESSION['twofactor_gauthenticator_login'])) {
                             if ($rcmail->task === 'login') {
@@ -229,7 +229,7 @@ class twofactor_gauthenticator extends rcube_plugin
 
                     $this->__goingRoundcubeTask('mail');
                 } else {
-                    if ($rcmail->config->get('enable_fail_logs')) {
+                    if ($rcmail->config->get('twofactor_enable_fail_logs')) {
                         $this->__logError();
                     }
                     $wait = $this->__registerFailedAttempt();   // record BEFORE teardown (outlives it)
@@ -299,9 +299,9 @@ class twofactor_gauthenticator extends rcube_plugin
         }
 
         // Whitelisted IPs keep their 2FA bypass
-        if ($rcmail->config->get('whitelist')) {
+        if ($rcmail->config->get('twofactor_whitelist')) {
             $realip = $this->__getClientIP();
-            foreach ($rcmail->config->get('whitelist') as $ip_to_check) {
+            foreach ($rcmail->config->get('twofactor_whitelist') as $ip_to_check) {
                 if (CIDR::match($realip, $ip_to_check)) {
                     return $args;
                 }
